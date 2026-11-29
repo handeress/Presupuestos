@@ -18,8 +18,15 @@ Dirección (cuando GitHub Pages esté activo): https://handeress.github.io/Presu
 ## Datos iniciales
 `datos-base.json`: 160 insumos, 4 cargos, 8 cuadrillas, 7 APU básicos y 209 APU de actividades (lista aprobada rev4). Lo marcado `est: true` está sin verificar.
 
+## Precios desde Gestión de materiales (v6, 29-nov-2026)
+- Lee `handeress/Bitacora-datos/gestion/app/datos.json` (lo sube la app Gestión) con la llave de la Bitácora del mismo navegador; guarda una copia para usar sin señal.
+- En cada insumo: "Precios en Gestión de materiales" busca el material y muestra todos los precios (referencia y cotizaciones, con IVA, proveedor y fecha), marca el **mejor** (el más bajo entre referencias y cotizaciones de los últimos 6 meses) y "viejo" a los de más de 6 meses. "Usar" lo pasa al insumo y lo deja enlazado; si las unidades no coinciden pide el factor (ej. 1 caja = 100 und).
+- Insumos → "Actualizar precios desde Gestión": pone el mejor precio actual en todos los insumos enlazados y muestra qué cambió.
+
 ## Fases siguientes
 2: versiones y opciones de presupuesto, adicionales, precio de ejecución, explosión de insumos hacia Gestión de materiales.
 3: importación Revit/IFC con "Código APU", rendimientos reales de la Bitácora y cronograma.
 
 - 23-nov-2026: atrás por niveles (subpágina → elemento → lista o inicio → cierra la app); botón Instalar en el celular.
+
+- 29-nov-2026 (v6): precios desde Gestión de materiales (enlace por insumo, mejor precio, factor de unidad).

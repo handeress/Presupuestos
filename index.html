@@ -381,11 +381,12 @@ function pasarABiblioteca(){const ctx=window.CTX_ACTUAL,a=window.APU_ACTUAL;cons
 /* ================= Insumos ================= */
 let filtroIns='';
 function vInsumos(v){setTitulo('Insumos y precios');fab(()=>editarInsumo(null,'material'));
-  v.innerHTML=`<input id="buscar" placeholder="Buscar insumo" value="${esc(filtroIns)}"><p class="peq mut">Precios con IVA incluido. Los marcados "est." son estimados sin verificar: cámbialos cuando tengas cotización.</p><div id="li"></div>`;
+  v.innerHTML=`<input id="buscar" placeholder="Buscar insumo" value="${esc(filtroIns)}"><p class="peq mut">Precios con IVA incluido. Los marcados "est." son estimados sin verificar: cámbialos cuando tengas cotización.</p><div class="btns" style="margin:0 0 8px"><button class="btn mini sec" onclick="actualizarDesdeGestion()">Actualizar precios desde Gestión</button></div><p class="peq mut" id="gInfo"></p><div id="li"></div>`;
   const TIP={material:'Materiales',equipo:'Equipo',transporte:'Transporte'};
   const pinta=()=>{const q=norm(filtroIns);const g={};D.insumos.filter(x=>!q||norm(x.nombre+' '+x.fuente).includes(q)).forEach(x=>(g[x.tipo]=g[x.tipo]||[]).push(x));
     $('#li',v).innerHTML=Object.keys(TIP).filter(k=>g[k]).map(k=>`<details class="card" open><summary>${TIP[k]}<span class="s mut">${g[k].length}</span></summary>${g[k].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(x=>`<div class="fila" onclick="editarInsumo('${x.id}')"><div class="t">${esc(x.nombre)}${x.est?' <span class="chip est">est.</span>':''}<small>${esc(x.fuente)} · ${esc(x.fecha)}</small></div><div class="v">${fmt(x.precio)}<small class="mut"> /${esc(x.und)}</small></div></div>`).join('')}</details>`).join('')||'<div class="vacio">Nada encontrado</div>'};
-  $('#buscar',v).oninput=e=>{filtroIns=e.target.value;pinta()};pinta()}
+  $('#buscar',v).oninput=e=>{filtroIns=e.target.value;pinta()};pinta();
+  kvGet('gestion').then(g=>{const e=$('#gInfo');if(e)e.textContent=g&&g.fecha?'Gestión: datos del '+new Date(g.fecha).toLocaleString('es-CO')+' · '+D.insumos.filter(x=>x.gestion).length+' insumos enlazados':'Gestión: sin datos todavía (abre Gestión con internet para que sincronice).'}).catch(()=>{})}
 function editarInsumo(id,tipo,despues){const x=id?ins(id):{id:uid('i'),nombre:'',und:'und',tipo:tipo||'material',precio:0,iva:'incl',fuente:'',fecha:hoy(),est:false};
   const usos=id?D.apus.filter(a=>(a.comp||[]).some(c=>c.ins===id)).length:0;
   modal(`<h3 style="margin-top:0">${id?'Insumo':'Nuevo insumo'}</h3>
@@ -393,13 +394,60 @@ function editarInsumo(id,tipo,despues){const x=id?ins(id):{id:uid('i'),nombre:''
   <div class="g3"><label class="c"><span>Unidad</span><input class="i" id="u" value="${esc(x.und)}"></label><label class="c"><span>Tipo</span><select class="i" id="t"><option value="material">Material</option><option value="equipo">Equipo</option><option value="transporte">Transporte</option></select></label><label class="c"><span>Precio con IVA</span><input class="i num" id="p" value="${fnum(x.precio)}" inputmode="decimal"></label></div>
   <div class="g2"><label class="c"><span>Proveedor o fuente</span><input class="i" id="f" value="${esc(x.fuente)}"></label><label class="c"><span>Fecha del precio</span><input class="i" type="date" id="d" value="${esc(x.fecha)}"></label></div>
   <label class="c"><input type="checkbox" id="e" ${x.est?'checked':''}> Estimado sin verificar</label>
+  <details id="gzd" style="margin:8px 0"><summary class="peq"><b>Precios en Gestión de materiales</b>${x.gestion?` · enlazado a ${esc(x.gestion.material||'')}${x.gestion.factor&&x.gestion.factor!==1?' × '+fnum(x.gestion.factor):''}`:''}</summary><div id="gz"></div></details>
   ${usos?`<p class="peq mut">Se usa en ${usos} APU. Al cambiar el precio cambian esos APU y los presupuestos no aprobados.</p>`:''}
   <div class="btns"><button class="btn" id="ok">Guardar</button>${id&&!usos?'<button class="btn peli" id="del">Borrar</button>':''}<button class="btn sec" onclick="cerrarModal()">Cancelar</button></div>`,b=>{
-    $('#t',b).value=x.tipo;
+    $('#t',b).value=x.tipo;$('#gzd',b).ontoggle=e=>{if(e.target.open&&!$('#gz',b).innerHTML)panelGestion(b,x)};
     $('#ok',b).onclick=()=>{const n=$('#n',b).value.trim();if(!n){toast('Falta el nombre');return}const pr=pnum($('#p',b).value);
-      Object.assign(x,{nombre:n,und:$('#u',b).value.trim()||'und',tipo:$('#t',b).value,precio:pr,fuente:$('#f',b).value.trim(),fecha:$('#d',b).value,est:$('#e',b).checked});
+      Object.assign(x,{nombre:n,und:$('#u',b).value.trim()||'und',tipo:$('#t',b).value,precio:pr,fuente:$('#f',b).value.trim(),fecha:$('#d',b).value,est:$('#e',b).checked});if(x._gest){x.gestion=x._gest;delete x._gest}
       if(!id)D.insumos.push(x);guardar();cerrarModal();if(despues)despues(x);else render()};
     $('#del',b)&&($('#del',b).onclick=()=>{D.insumos=D.insumos.filter(y=>y.id!==id);guardar();cerrarModal();render()})})}
+
+
+/* ================= Precios desde Gestión de materiales (Bitacora-datos/gestion) ================= */
+const GGH={dueno:'handeress',repo:'Bitacora-datos',ruta:'gestion/app/datos.json'};let GEST=null,gestErr='';
+async function llaveBitacora(){try{
+  if(indexedDB.databases){const L=await indexedDB.databases();if(!L.some(d=>d.name==='bitacora'))return ''}
+  return await new Promise(res=>{const r=indexedDB.open('bitacora');let nueva=false;r.onupgradeneeded=e=>{nueva=true;e.target.transaction.abort()};r.onerror=()=>res('');
+    r.onsuccess=()=>{const d=r.result;if(nueva||!d.objectStoreNames.contains('meta')){d.close();return res('')}const q=d.transaction('meta').objectStore('meta').get('token');q.onsuccess=()=>{d.close();res((q.result&&q.result.v)||'')};q.onerror=()=>{d.close();res('')}}})
+}catch(e){return ''}}
+async function cargarGestion(manual){
+  if(!GEST){try{GEST=await kvGet('gestion')}catch(e){}}
+  if(!navigator.onLine){if(manual)toast('Sin internet: uso los precios guardados');return GEST}
+  const tk=(await llaveBitacora())||(D.config&&D.config.ghToken)||'';
+  if(!tk){gestErr='sin llave';if(manual)alert('No encontré la llave de la Bitácora en este navegador. Abre la Bitácora aquí una vez.');return GEST}
+  try{const r=await fetch('https://api.github.com/repos/'+GGH.dueno+'/'+GGH.repo+'/contents/'+GGH.ruta,{cache:'no-store',headers:{'Authorization':'Bearer '+tk,'Accept':'application/vnd.github.raw','X-GitHub-Api-Version':'2022-11-28'}});
+    if(r.status===404){gestErr='Gestión aún no ha sincronizado';if(manual)toast(gestErr);return GEST}
+    if(!r.ok)throw new Error(r.status===401?'la llave no sirve o venció':'GitHub respondió '+r.status);
+    const o=await r.json();GEST={fecha:o.fecha,data:o.data};gestErr='';await kvSet('gestion',GEST);if(manual)toast('Precios de Gestión al día');
+  }catch(e){gestErr=e.message;if(manual)alert('No pude leer Gestión: '+e.message)}
+  return GEST}
+const ivaF=()=>1+((D.config&&+D.config.ivaPct)||19)/100;
+function finalG(precio,iva){return iva==='mas'?precio*ivaF():precio}
+const diasDesde=f=>f?(Date.now()-new Date(f+'T12:00:00').getTime())/864e5:9999;
+// Candidatos de precio para un material de Gestión: referencia + cotizaciones (precio por unidad base, con IVA)
+function candidatosG(mid){if(!GEST)return [];const d=GEST.data,out=[];const cont=id=>((d.contactos||[]).find(c=>c.id===id)||{}).nombre||'';
+  for(const p of (d.precios||[]))if(p.materialId===mid&&p.precio>0)out.push({tipo:'ref',precio:Math.round(finalG(p.precio,p.iva)),fuente:p.fuente||'Referencia',fecha:p.fecha||'',est:!!p.estimado,nota:p.nota||''});
+  for(const q of (d.cotizaciones||[]))for(const it of (q.items||[]))if(it.materialId===mid&&it.precio>0){const f=+it.factor>0?+it.factor:1;
+    out.push({tipo:'cot',precio:Math.round(finalG(it.precio/f,it.iva)),fuente:cont(q.contactoId)||'Cotización',fecha:q.fecha||'',est:false,nota:q.notas||''})}
+  return out.sort((a,b)=>a.precio-b.precio)}
+// Mejor precio: el más bajo entre referencias y cotizaciones de los últimos 6 meses
+function mejorG(mid){const c=candidatosG(mid).filter(x=>x.tipo==='ref'||diasDesde(x.fecha)<=183);return c[0]||null}
+function buscarMatG(q){if(!GEST)return [];const tk=z=>norm(z).replace(/(\d)\s*x\s*(\d)/g,'$1 x $2').split(/[^a-z0-9/]+/).filter(w=>w&&w!=='x'&&(w.length>1||/\d/.test(w)));const t=tk(q);if(!t.length)return [];
+  return (GEST.data.materiales||[]).map(m=>{const n=tk(m.nombre);const s=t.filter(w=>n.includes(w)).length+(norm(m.nombre).includes(norm(q))?5:0);return {m,s}}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s||a.m.nombre.localeCompare(b.m.nombre)).slice(0,12).map(x=>x.m)}
+function panelGestion(b,x){const caja=$('#gz',b);
+  const pinta=q=>{const L=buscarMatG(q);caja.querySelector('.res').innerHTML=!GEST?'<p class="peq mut">Sin datos de Gestión todavía.</p>':L.length?L.map(m=>{const c=candidatosG(m.id);const mj=c.filter(x=>x.tipo==='ref'||diasDesde(x.fecha)<=183)[0];
+      return `<div class="card pad" style="margin:6px 0"><b>${esc(m.nombre)}</b> <small class="mut">/${esc(m.unidad||'und')}</small>${c.length?c.map((k,i)=>`<div class="fila" style="padding:6px 0"><div class="t">${fmt(k.precio)}${k===mj?' <span class="chip">mejor</span>':''}${k.est?' <span class="chip est">est.</span>':''}<small>${esc(k.fuente)} · ${esc(k.fecha)}${k.tipo==='cot'&&diasDesde(k.fecha)>183?' · viejo':''}</small></div><button class="btn mini" data-m="${m.id}" data-i="${i}">Usar</button></div>`).join(''):'<p class="peq mut">Sin precio</p>'}</div>`}).join(''):'<p class="peq mut">No encontré ese material en Gestión.</p>';
+    caja.querySelectorAll('[data-m]').forEach(bt=>bt.onclick=()=>{const k=candidatosG(bt.dataset.m)[+bt.dataset.i];const m=(GEST.data.materiales||[]).find(y=>y.id===bt.dataset.m);
+      const uI=norm($('#u',b).value||'und'),uG=norm(m&&m.unidad||'und');let fac=1;if(uI!==uG){const r=prompt('El insumo va por "'+$('#u',b).value+'" y Gestión por "'+(m&&m.unidad||'und')+'".\n¿Cuántos '+(m&&m.unidad||'und')+' trae 1 '+$('#u',b).value+'?','1');if(r===null)return;fac=pnum(r)||1}
+      $('#p',b).value=fnum(Math.round(k.precio*fac));$('#f',b).value=k.fuente.replace(/ \(referencia\)$/,'')+' · Gestión'+(k.tipo==='ref'?' (ref.)':'');$('#d',b).value=k.fecha||hoy();$('#e',b).checked=k.est;
+      x._gest={materialId:bt.dataset.m,material:m?m.nombre:'',factor:fac};caja.querySelector('.res').innerHTML='<p class="peq">Tomado de Gestión: <b>'+esc(m?m.nombre:'')+'</b>'+(fac!==1?' × '+fnum(fac):'')+'. Guarda para que quede enlazado.</p>'})};
+  caja.innerHTML=`<input class="i" id="gq" value="${esc($('#n',b).value)}" placeholder="Buscar en Gestión"><div class="res"><p class="peq mut">Cargando…</p></div>`;
+  $('#gq',b).oninput=e=>pinta(e.target.value);cargarGestion(false).then(()=>pinta($('#gq',b).value))}
+async function actualizarDesdeGestion(){await cargarGestion(true);if(!GEST)return;const cambios=[];
+  for(const x of D.insumos){if(!x.gestion||!x.gestion.materialId)continue;const k=mejorG(x.gestion.materialId);if(!k)continue;const pr=Math.round(k.precio*(+x.gestion.factor||1));
+    if(pr!==Math.round(x.precio)||k.fecha!==x.fecha){cambios.push(x.nombre+': '+fmt(x.precio)+' → '+fmt(pr)+' ('+k.fuente+')');Object.assign(x,{precio:pr,fuente:k.fuente.replace(/ \(referencia\)$/,'')+' · Gestión'+(k.tipo==='ref'?' (ref.)':''),fecha:k.fecha,est:k.est})}}
+  if(cambios.length){guardar();alert('Precios actualizados desde Gestión ('+cambios.length+'):\n• '+cambios.join('\n• '))}else toast('Los insumos enlazados ya tienen el mejor precio');render()}
 
 /* ================= Mano de obra ================= */
 function vMO(v){setTitulo('Mano de obra');
@@ -488,7 +536,7 @@ window.addEventListener('afterprint',()=>{$('#impresion').innerHTML=''});
 (async function(){
   try{D=await kvGet('datos')}catch(e){}
   if(!D){try{const b=await (await fetch('datos-base.json')).json();D={...b,base:b.generado,presupuestos:[]};await guardarYa()}catch(e){$('#vista').innerHTML='<div class="vacio">Abre la app una vez con internet para cargar la biblioteca.</div>';return}}
-  navIniciar();render();revisarBuzon(false);window.addEventListener('online',()=>revisarBuzon(false));
+  navIniciar();render();revisarBuzon(false);cargarGestion(false);window.addEventListener('online',()=>revisarBuzon(false));
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 })();
