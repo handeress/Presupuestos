@@ -30,3 +30,11 @@ Dirección (cuando GitHub Pages esté activo): https://handeress.github.io/Presu
 - 23-nov-2026: atrás por niveles (subpágina → elemento → lista o inicio → cierra la app); botón Instalar en el celular.
 
 - 29-nov-2026 (v6): precios desde Gestión de materiales (enlace por insumo, mejor precio, factor de unidad).
+
+
+## Sincronización (desde 7.0, 30/11/2026)
+
+- Los datos se guardan en el repo privado `Bitacora-datos/presupuestos/app/datos.json` con la llave de la Bitácora (o una llave pegada en Ajustes). Así quedan iguales en el PC y el celular.
+- Unión de tres vías por id (insumos, APU, cuadrillas, cargos, presupuestos): lo que cambió solo en un equipo se toma; si un mismo elemento cambió en los dos, queda el del equipo que sincroniza y el otro estado completo pasa a Versiones guardadas.
+- Claude carga en `Bitacora-datos/presupuestos/claude/entrada/AAAA-MM-DD_tema.json` con formato `{"app":"presupuestos","desc":"…","insumos":[…],"apus":[…],"cuadrillas":[…],"presupuestos":[…]}`, sin cifrar. La app suma cada archivo una sola vez (por nombre) y no reemplaza un presupuesto que ya exista. Claude nunca escribe en `presupuestos/app/`.
+- El buzón cifrado (`buzon/`) quedó retirado; su historial sigue en git.

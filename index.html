@@ -101,13 +101,13 @@ table.imp tr.cap td{font-weight:700;background:#eee}
 <script>
 'use strict';
 /* ================= Datos ================= */
-const DB_NAME='presupuestos-db';let D=null;const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const VERSION_APP='7.0';const DB_NAME='presupuestos-db';let D=null;const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
 function idb(){return new Promise((ok,mal)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>mal(r.error)})}
 async function kvGet(k){const db=await idb();return new Promise((ok,mal)=>{const t=db.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>ok(t.result);t.onerror=()=>mal(t.error)})}
 async function kvSet(k,v){const db=await idb();return new Promise((ok,mal)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>ok();t.onerror=()=>mal(t.error)})}
 let tGuardar=null;
 function guardar(){D.mod=new Date().toISOString();clearTimeout(tGuardar);tGuardar=setTimeout(guardarYa,400)}
-async function guardarYa(){try{await kvSet('datos',D);const h=(await kvGet('historial'))||[];const ult=h[0];if(!ult||Date.now()-new Date(ult.fecha).getTime()>10*60000){h.unshift({fecha:new Date().toISOString(),datos:JSON.parse(JSON.stringify(D))});await kvSet('historial',h.slice(0,15))}}catch(e){toast('No se pudo guardar: '+e.message)}}
+async function guardarYa(){try{await kvSet('datos',D);if(typeof programarSincP==='function')programarSincP();const h=(await kvGet('historial'))||[];const ult=h[0];if(!ult||Date.now()-new Date(ult.fecha).getTime()>10*60000){h.unshift({fecha:new Date().toISOString(),datos:JSON.parse(JSON.stringify(D))});await kvSet('historial',h.slice(0,15))}}catch(e){toast('No se pudo guardar: '+e.message)}}
 const uid=p=>(p||'x')+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const norm=s=>(s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -468,16 +468,18 @@ function vAjustes(v){setTitulo('Ajustes');const c=D.config;
   <div class="g3"><label class="c"><span>A % por defecto</span><input class="i num" data-aiu="a" value="${fnum(c.aiu.a)}"></label><label class="c"><span>I % por defecto</span><input class="i num" data-aiu="i" value="${fnum(c.aiu.i)}"></label><label class="c"><span>U % por defecto</span><input class="i num" data-aiu="u" value="${fnum(c.aiu.u)}"></label></div>
   <div class="g2"><label class="c"><span>Herramienta menor % de MO</span><input class="i num" data-cfn="herrPct" value="${fnum(c.herrPct)}"></label><label class="c"><span>Tarifa de IVA %</span><input class="i num" data-cfn="ivaPct" value="${fnum(c.ivaPct)}"></label></div>
   <label class="c"><span>Datos de contacto para el PDF</span><input class="i" data-cf="contacto" value="${esc(c.contacto||'')}" placeholder="Teléfono · correo"></label></div>
-  <h2>Buzón de Claude</h2><div class="card pad"><p class="peq mut">Claude deja presupuestos y APU cifrados y la app los suma sola al abrir con internet (no borra nada). Escribe una vez la clave que te dio Claude; se guarda solo en este equipo.</p>
-  <label class="c"><span>Clave del buzón</span><input class="i" id="clave" autocomplete="off" value="${esc(D.claveBuzon||'')}"></label><button class="btn" id="revisar">Guardar y revisar ahora</button></div>
-  <h2>Respaldo</h2><div class="card pad"><p class="peq mut">Los datos viven en este equipo y funcionan sin internet. Descarga un respaldo seguido y guárdalo en Drive.${D.respaldo?' Último respaldo: '+esc(D.respaldo.slice(0,16).replace('T',' ')):''}</p>
+  <h2>Sincronización</h2><div class="card pad"><p class="peq mut">Los presupuestos se guardan en Bitacora-datos (privado) con la llave de la Bitácora: quedan iguales en el PC y el celular y Claude los puede leer y cargar. Si editas en los dos equipos, se unen; cuando el mismo presupuesto cambió en ambos, queda el de este equipo y el otro pasa a Versiones guardadas.</p>
+  <div class="fila"><div class="t">Llave<small>${sincP.token?(sincP.origen==='Bitácora'?'de la Bitácora':'propia'):'sin llave: abre la Bitácora en este navegador o pega una'}</small></div></div>
+  <div class="fila"><div class="t">Última sincronización<small>${D.ghSinc?new Date(D.ghSinc).toLocaleString('es-CO'):'nunca'}${sincP.error?' · <b>'+esc(sincP.error)+'</b>':''}</small></div></div>
+  <div class="btns"><button class="btn" id="sincAhora">Sincronizar ahora</button><button class="btn sec" id="pegarLlave">Pegar llave</button></div><p class="peq mut">Versión ${VERSION_APP}</p></div>
+  <h2>Respaldo</h2><div class="card pad"><p class="peq mut">Funciona sin internet; con señal se sincroniza solo con Bitacora-datos. El respaldo en archivo es opcional.${D.respaldo?' Último respaldo: '+esc(D.respaldo.slice(0,16).replace('T',' ')):''}</p>
   <div class="btns"><button class="btn" onclick="exportar()">Descargar respaldo</button><label class="btn sec">Restaurar desde archivo<input type="file" accept=".json" hidden id="imp"></label><button class="btn sec" onclick="verHistorial()">Versiones guardadas</button></div>
   <p class="peq mut">Para sumar un presupuesto o APU que te prepare Claude, usa "Sumar desde archivo": no borra nada.</p><label class="btn sec">Sumar desde archivo<input type="file" accept=".json" hidden id="sumar"></label></div>
   <h2>Biblioteca inicial</h2><div class="card pad"><p class="peq mut">Base del ${esc(D.base||'')}: ${D.apus.length} APU, ${D.insumos.length} insumos. Precios de Gestión de materiales, cotizaciones y web; lo marcado "estimado" está sin verificar.</p>
   <button class="btn sec" onclick="actualizarBase()">Traer APU e insumos nuevos de la base</button></div>`;
   $$('[data-cf]',v).forEach(e=>e.onchange=()=>{c[e.dataset.cf]=e.value;guardar()});$$('[data-cfn]',v).forEach(e=>e.onchange=()=>{c[e.dataset.cfn]=pnum(e.value);guardar()});
   $$('[data-aiu]',v).forEach(e=>e.onchange=()=>{c.aiu[e.dataset.aiu]=pnum(e.value);guardar()});
-  $('#revisar',v).onclick=async()=>{D.claveBuzon=$('#clave',v).value.trim();await guardarYa();revisarBuzon(true)};
+  $('#sincAhora',v).onclick=()=>sincronizarP(true);$('#pegarLlave',v).onclick=async()=>{const k=prompt('Llave de GitHub con permiso sobre Bitacora-datos (se guarda solo en este equipo). Vacío = usar la de la Bitácora.',D.config.ghToken||'');if(k===null)return;D.config.ghToken=k.trim();await guardarYa();sincP.token='';sincronizarP(true)};
   $('#sumar',v).onchange=e=>sumarArchivo(e.target.files[0]);
   $('#imp',v).onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o.apus||!o.insumos)throw new Error('No es un respaldo de Presupuestos');if(!confirm('Esto reemplaza todos los datos de este equipo por los del archivo. ¿Seguir?'))return;D=o;await guardarYa();toast('Restaurado');render()}catch(er){alert(er.message)}}}
 async function sumarArchivo(f){if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(e){alert('Ese archivo no es válido');return}
@@ -487,21 +489,66 @@ async function sumarCarga(o,preguntar){let ni=0,na=0,np=0;(o.insumos||[]).forEac
   (o.cuadrillas||[]).forEach(x=>{if(!cuad(x.id))D.cuadrillas.push(x)});
   for(const p of (o.presupuestos||[])){const ex=presDe(p.id);if(ex){if(!preguntar||!confirm('Ya tienes "'+ex.nombre+'". ¿Reemplazarlo por el del archivo? (lo actual queda en Versiones guardadas)'))continue;D.presupuestos=D.presupuestos.filter(x=>x.id!==p.id)}D.presupuestos.push(p);np++}
   await guardarYa();return{i:ni,a:na,p:np}}
-/* ---------- Buzón de Claude: cargas cifradas en buzon/ del repo ---------- */
-async function descifrar(buf,clave){const b=new Uint8Array(buf);const salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
-  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(clave.trim()),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct)))}
-let revisando=false;
-async function revisarBuzon(manual){const clave=D.claveBuzon;if(!clave){if(manual)toast('Primero escribe la clave del buzón');return}if(revisando)return;
-  if(!navigator.onLine){if(manual)toast('Sin internet');return}revisando=true;
-  try{const r=await fetch('buzon/indice.json?t='+Date.now(),{cache:'no-store'});if(!r.ok){if(manual)toast('No hay cargas en el buzón');return}
-    const ind=await r.json();const hechos=new Set(D.buzonAplicados||[]);const desc=[];let tot={i:0,a:0,p:0};
-    for(const c of (ind.cargas||[]).filter(c=>!hechos.has(c.id))){const rb=await fetch('buzon/'+c.archivo+'?t='+Date.now(),{cache:'no-store'});if(!rb.ok)throw new Error('Falta '+c.archivo);
-      let o;try{o=await descifrar(await rb.arrayBuffer(),clave)}catch(e){throw new Error('La clave del buzón no abre "'+(c.desc||c.id)+'". Revísala en Ajustes.')}
-      const n=await sumarCarga(o,false);for(const k in tot)tot[k]+=n[k];desc.push(c.desc||c.id);hechos.add(c.id);D.buzonAplicados=[...hechos];await guardarYa()}
-    if(desc.length){alert('Llegó del buzón de Claude:\n• '+desc.join('\n• ')+`\n\nNuevos: ${tot.p} presupuesto(s), ${tot.a} APU, ${tot.i} insumos.`);render()}else if(manual)toast('No hay nada nuevo')}
-  catch(e){manual?alert(e.message):toast(e.message)}finally{revisando=false}}
+/* ---------- Sincronización con Bitacora-datos/presupuestos (llave de la Bitácora) ---------- */
+const PGH={dueno:'handeress',repo:'Bitacora-datos',dir:'presupuestos'};
+const sincP={token:'',origen:'',ocupado:false,otraVez:false,t:null,error:''};
+const COLS=['insumos','apus','cuadrillas','cargos','presupuestos'];
+const SOLO_LOCAL=['claveBuzon','buzonAplicados','entradaAplicada','respaldo','ghSinc','mod'];
+async function llaveP(){const b=await llaveBitacora();if(b){sincP.token=b;sincP.origen='Bitácora'}else if(D.config&&D.config.ghToken){sincP.token=D.config.ghToken;sincP.origen='propia'}else{sincP.token='';sincP.origen=''}}
+function ghP(ruta,opt){opt=opt||{};return fetch('https://api.github.com/repos/'+PGH.dueno+'/'+PGH.repo+'/contents/'+(PGH.dir+'/'+ruta).split('/').map(encodeURIComponent).join('/'),
+  {method:opt.method||'GET',body:opt.body,cache:'no-store',headers:Object.assign({'Authorization':'Bearer '+sincP.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},opt.headers||{})})}
+function fallaP(r){if(r.status===401)return new Error('la llave no sirve o venció');if(r.status===403)return new Error('la llave no tiene permiso sobre '+PGH.repo);return new Error('GitHub respondió '+r.status)}
+function b64P(t){const b=new TextEncoder().encode(t);let x='';for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(x)}
+function hashP(t){let x=5381;for(let i=0;i<t.length;i++)x=((x<<5)+x+t.charCodeAt(i))|0;return t.length+':'+x}
+function compartido(d){const o={};for(const k in d)if(!SOLO_LOCAL.includes(k))o[k]=k==='config'?Object.fromEntries(Object.entries(d.config||{}).filter(([q])=>q!=='ghToken')):d[k];return o}
+function huellas(d){const h={};for(const c of COLS){h[c]={};for(const x of (d[c]||[]))h[c][x.id]=hashP(JSON.stringify(x))}h.config=hashP(JSON.stringify(compartido(d).config||{}));return h}
+// Unión de tres vías por id: base = lo último sincronizado en este equipo
+function unir(loc,rem,base){const out=compartido(rem),conflictos=[];
+  for(const c of COLS){const L=new Map((loc[c]||[]).map(x=>[x.id,x])),R=new Map((rem[c]||[]).map(x=>[x.id,x])),B=(base&&base[c])||{};const ids=new Set([...L.keys(),...R.keys()]);const res=[];
+    for(const id of ids){const l=L.get(id),r=R.get(id),hb=B[id],hl=l&&hashP(JSON.stringify(l)),hr=r&&hashP(JSON.stringify(r));
+      if(l&&r){if(hl===hr||hr===hb)res.push(l);else if(hl===hb)res.push(r);else{res.push(l);if(c==='presupuestos')conflictos.push(l.nombre||id)}}
+      else if(l){if(hb&&hl===hb)continue;res.push(l)}      // borrado en el otro equipo y sin cambios aquí
+      else if(r){if(hb&&hr===hb)continue;res.push(r)}}    // borrado aquí y sin cambios allá
+    const orden=new Map((rem[c]||[]).map((x,i)=>[x.id,i]));(loc[c]||[]).forEach((x,i)=>{if(!orden.has(x.id))orden.set(x.id,1e6+i)});
+    out[c]=res.sort((a,b)=>orden.get(a.id)-orden.get(b.id))}
+  out.config=Object.assign({},compartido(rem).config,(base&&hashP(JSON.stringify(compartido(loc).config||{}))!==base.config)?compartido(loc).config:{});
+  for(const k of SOLO_LOCAL)if(loc[k]!==undefined)out[k]=loc[k];out.config.ghToken=(loc.config||{}).ghToken;return {datos:out,conflictos}}
+async function sincronizarP(manual){
+  if(!sincP.token)await llaveP();
+  if(!sincP.token){sincP.error='sin llave';if(manual)alert('No encontré la llave. Abre la Bitácora en este mismo navegador (ahí está la llave) o pégala en Ajustes → Sincronización.');return}
+  if(sincP.ocupado){sincP.otraVez=true;return}
+  if(!navigator.onLine){if(manual)toast('Sin internet. Se sincroniza cuando haya señal.');return}
+  sincP.ocupado=true;clearTimeout(sincP.t);const desc=[];
+  try{if(manual)toast('Sincronizando…');
+    // 1. Lo que dejó Claude (presupuestos/claude/entrada/*.json), una vez por archivo; no reemplaza presupuestos que ya existen
+    const l=await ghP('claude/entrada');if(l.status===401||l.status===403)throw fallaP(l);
+    if(l.ok){const hechos=new Set(D.entradaAplicada||[]);
+      for(const f of (await l.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json')).sort((a,b)=>a.name.localeCompare(b.name))){
+        if(hechos.has(f.name))continue;const rr=await ghP('claude/entrada/'+f.name,{headers:{'Accept':'application/vnd.github.raw'}});if(!rr.ok)throw fallaP(rr);
+        const o=JSON.parse(await rr.text());const n=await sumarCarga(o,false);desc.push((o.desc||f.name.replace(/\.json$/,''))+` (${n.p} pres., ${n.a} APU, ${n.i} insumos)`);hechos.add(f.name);D.entradaAplicada=[...hechos];await kvSet('datos',D)}}
+    // 2. Datos del otro equipo
+    const base=await kvGet('sincBase');let sha,rem=null;
+    const r0=await ghP('app/datos.json');if(r0.status!==404){if(!r0.ok)throw fallaP(r0);const j=await r0.json();sha=j.sha;
+      const rr=await ghP('app/datos.json',{headers:{'Accept':'application/vnd.github.raw'}});if(!rr.ok)throw fallaP(rr);rem=JSON.parse(await rr.text())}
+    let nuevo=D,conf=[];
+    if(rem&&rem.data&&(!base||rem.fecha!==base.fecha)){
+      if(!base&&!(D.presupuestos||[]).length){nuevo=Object.assign(compartido(rem.data),Object.fromEntries(SOLO_LOCAL.filter(k=>D[k]!==undefined).map(k=>[k,D[k]])));nuevo.config.ghToken=(D.config||{}).ghToken;desc.push('datos del '+(rem.aparato||'otro equipo'))}
+      else{const u=unir(D,rem.data,base&&base.huellas);nuevo=u.datos;conf=u.conflictos;if(JSON.stringify(compartido(nuevo))!==JSON.stringify(compartido(D)))desc.push('cambios del '+(rem.aparato||'otro equipo'))}
+      if(conf.length){const h=(await kvGet('historial'))||[];h.unshift({fecha:new Date().toISOString(),nota:'otro equipo',datos:JSON.parse(JSON.stringify(Object.assign({},rem.data,{presupuestos:rem.data.presupuestos||[]})))});await kvSet('historial',h.slice(0,15))}
+      D=nuevo;await kvSet('datos',D)}
+    // 3. Subir si lo de aquí es distinto de lo que hay arriba
+    const comp=compartido(D),txt=JSON.stringify(comp);
+    if(!rem||txt!==JSON.stringify(compartido(rem.data||{}))){const fecha=new Date().toISOString();
+      const cuerpo=JSON.stringify({app:'presupuestos',v:1,fecha,aparato:/Android|iPhone/i.test(navigator.userAgent)?'celular':'PC',version:VERSION_APP,data:comp});
+      const put=sh=>ghP('app/datos.json',{method:'PUT',body:JSON.stringify({message:'Presupuestos: datos '+new Date().toLocaleString('es-CO'),content:b64P(cuerpo),sha:sh})});
+      let r=await put(sha);if(r.status===409||r.status===422){sincP.ocupado=false;sincP.otraVez=false;return sincronizarP(manual)}
+      if(!r.ok)throw fallaP(r);await kvSet('sincBase',{fecha,huellas:huellas(D)})}
+    else await kvSet('sincBase',{fecha:rem.fecha,huellas:huellas(D)});
+    sincP.error='';D.ghSinc=new Date().toISOString();await kvSet('datos',D);
+    if(desc.length){alert('Sincronizado:\n• '+desc.join('\n• ')+(conf.length?'\n\nCambiaron en los dos equipos (quedó el de aquí; el otro está en Versiones guardadas): '+conf.join(', '):''));render()}else if(manual){toast('Al día');render()}
+  }catch(e){sincP.error=e.message;if(manual)alert('No se pudo sincronizar: '+e.message);else toast('Sincronización: '+e.message)}
+  finally{sincP.ocupado=false;if(sincP.otraVez){sincP.otraVez=false;programarSincP()}}}
+function programarSincP(){clearTimeout(sincP.t);sincP.t=setTimeout(()=>sincronizarP(false),5000)}
 function exportar(){D.respaldo=new Date().toISOString();guardar();const b=new Blob([JSON.stringify(D)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='respaldo-presupuestos-'+D.respaldo.slice(0,10)+'.json';a.click();cerrarModal();toast('Respaldo descargado')}
 async function verHistorial(){const h=(await kvGet('historial'))||[];modal(`<h3 style="margin-top:0">Versiones guardadas</h3><p class="peq mut">Se guarda una versión cada 10 minutos de trabajo (las últimas 15).</p><div class="card">${h.map((x,i)=>`<div class="fila" data-i="${i}"><div class="t">${new Date(x.fecha).toLocaleString('es-CO')}<small>${x.datos.presupuestos.length} presupuestos · ${x.datos.apus.length} APU</small></div><button class="btn mini sec">Volver a esta</button></div>`).join('')||'<div class="fila mut">Todavía no hay versiones</div>'}</div><button class="btn sec" onclick="cerrarModal()">Cerrar</button>`,b=>{
   $$('.fila[data-i]',b).forEach(f=>f.querySelector('button').onclick=async()=>{if(!confirm('¿Volver a la versión de '+new Date(h[+f.dataset.i].fecha).toLocaleString('es-CO')+'? Lo actual queda guardado como otra versión.'))return;h.unshift({fecha:new Date().toISOString(),datos:JSON.parse(JSON.stringify(D))});await kvSet('historial',h.slice(0,15));D=JSON.parse(JSON.stringify(h[+f.dataset.i+1].datos));await kvSet('datos',D);cerrarModal();toast('Versión recuperada');render()})})}
@@ -536,7 +583,7 @@ window.addEventListener('afterprint',()=>{$('#impresion').innerHTML=''});
 (async function(){
   try{D=await kvGet('datos')}catch(e){}
   if(!D){try{const b=await (await fetch('datos-base.json')).json();D={...b,base:b.generado,presupuestos:[]};await guardarYa()}catch(e){$('#vista').innerHTML='<div class="vacio">Abre la app una vez con internet para cargar la biblioteca.</div>';return}}
-  navIniciar();render();revisarBuzon(false);cargarGestion(false);window.addEventListener('online',()=>revisarBuzon(false));
+  navIniciar();render();cargarGestion(false);await llaveP();sincronizarP(false);window.addEventListener('online',()=>sincronizarP(false));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizarP(false)});
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 })();
